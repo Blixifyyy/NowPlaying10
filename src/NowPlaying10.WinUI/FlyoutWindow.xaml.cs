@@ -57,37 +57,8 @@ public sealed partial class FlyoutWindow : Window
 
         _media.Changed += (_, _) =>
         {
-            if (AppWindow.IsVisible && !_prewarming) UpdateMedia();
+            if (AppWindow.IsVisible) UpdateMedia();
         };
-
-        Prewarm();
-    }
-
-    private bool _prewarming;
-
-    /// <summary>
-    /// Show the window once off-screen so XAML and the backdrop have drawn a frame.
-    /// Without this the very first real show can flash an empty black window.
-    /// </summary>
-    private void Prewarm()
-    {
-        _prewarming = true;
-        UpdateMedia();
-        AppWindow.Move(new PointInt32(-32000, -32000));
-        _rootVisual.Opacity = 0;
-        AppWindow.Show(false);
-        var t = DispatcherQueue.CreateTimer();
-        t.Interval = TimeSpan.FromMilliseconds(400);
-        t.IsRepeating = false;
-        t.Tick += (_, _) =>
-        {
-            if (_prewarming)
-            {
-                _prewarming = false;
-                AppWindow.Hide();
-            }
-        };
-        t.Start();
     }
 
     private void ConfigureWindow()
@@ -136,11 +107,6 @@ public sealed partial class FlyoutWindow : Window
 
     internal void ShowFlyout()
     {
-        if (_prewarming)
-        {
-            _prewarming = false;
-            AppWindow.Hide(); // a key arrived during startup: show it for real below
-        }
         RefreshVolume();
         UpdateMedia();
         PlaceOnScreen();
