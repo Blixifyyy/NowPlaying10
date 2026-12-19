@@ -39,7 +39,7 @@ internal static class Program
 
             if (!claimed.Registered) { W($"  FAIL {name}: RegisterHotKey failed (error {claimed.Error})"); failures++; }
             else if (claimed.Hotkeys == 0) { W($"  FAIL {name}: no WM_HOTKEY"); failures++; }
-            if (claimed.ShellAppCommands > 0 || claimed.KeyDowns > 0 || claimed.VolumeDelta != "0") { W($"  FAIL {name}: key leaked through while registered"); failures++; }
+            if (claimed.ShellAppCommands > 0 || claimed.KeyDowns > 0 || claimed.VolumeDelta is not ("0" or "n/a")) { W($"  FAIL {name}: key leaked through while registered"); failures++; }
             if (control.ShellAppCommands == 0 && control.KeyDowns == 0 && control.VolumeDelta is "0" or "n/a")
                 W($"  NOTE {name}: control saw nothing either, so the 'not leaked' result is inconclusive");
         }
