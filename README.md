@@ -53,12 +53,12 @@ and volume step.
 
 | Piece | API |
 | --- | --- |
-| Catching the keys | `WH_KEYBOARD_LL` low-level keyboard hook. Handled keys are swallowed, which is why Windows 11's flyout stays hidden. |
+| Catching the keys | `RegisterHotKey` for just the 7 volume / media keys (no keyboard hook). A claimed key goes only to NowPlaying10, which is why Windows 11's flyout stays hidden. |
 | Volume | Core Audio `IAudioEndpointVolume` on the default playback device (plain COM interop) |
 | Now Playing | `GlobalSystemMediaTransportControlsSessionManager`, the same API the Windows 10 flyout used. Works with Spotify, browsers, Media Player, VLC (with SMTC) and others. |
 | Window | Borderless `WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW` topmost form, GDI drawing, Segoe MDL2 glyphs, square Windows 10 corners via DWM |
 
-If no app has a media session, media keys pass through to Windows untouched. If you turn off
+Media keys are only claimed while an app has a media session; otherwise they pass through to Windows untouched. If you turn off
 "Handle volume keys", Windows handles them again and its own flyout comes back.
 
 ## Build
@@ -75,8 +75,8 @@ Windows 10 2004 or later.
 - The `.exe` is about 25 MB. Almost all of that is Microsoft's WinRT projection
   (`Microsoft.Windows.SDK.NET.dll`), which is memory-mapped, so only the parts actually used
   get loaded. A trimmed custom projection could shrink it.
-- Elevated (admin) windows that have focus don't send keys to a non-elevated hook. In that
-  case Windows' own flyout shows instead.
+- If another app has already claimed a volume or media key (some keyboard utilities do),
+  Windows handles that key instead and the tray icon shows a notice.
 - The flyout always appears on the primary monitor, like Windows 10's did.
 
 ## License

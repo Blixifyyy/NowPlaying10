@@ -3,14 +3,14 @@ using Microsoft.Win32;
 
 namespace NowPlaying10;
 
-/// <summary>Owns the tray icon, the keyboard hook, the media controller and the flyout.</summary>
+/// <summary>Owns the tray icon, the media-key hotkeys, the media controller and the flyout.</summary>
 internal sealed class TrayContext : ApplicationContext
 {
     private readonly Settings _settings = Settings.Load();
     private readonly MediaController _media;
     private readonly FlyoutForm _flyout;
     private readonly NotifyIcon _tray;
-    private readonly KeyboardHook? _hook;
+    private readonly HotKeys _keys;
     private Icon? _icon;
 
     public TrayContext()
@@ -37,48 +37,53 @@ internal sealed class TrayContext : ApplicationContext
             if (e.Button == MouseButtons.Left) _flyout.ShowFlyout();
         };
 
-        try
-        {
-            _hook = new KeyboardHook(OnKey);
-        }
-        catch (Exception ex)
-        {
-            _tray.ShowBalloonTip(5000, "NowPlaying10", $"Couldn't hook media keys: {ex.Message}", ToolTipIcon.Error);
-        }
+        _keys = new HotKeys(OnKey);
+        _media.Changed += (_, _) => UpdateKeys();
+        UpdateKeys();
 
         _ = _media.InitializeAsync();
     }
 
-    /// <summary>Called from the low-level hook. Must be quick. Return true to swallow the key.</summary>
-    private bool OnKey(int vk, bool down)
+    private static readonly int[] VolumeKeys = { Native.VK_VOLUME_UP, Native.VK_VOLUME_DOWN, Native.VK_VOLUME_MUTE };
+    private static readonly int[] MediaKeys =
+        { Native.VK_MEDIA_PLAY_PAUSE, Native.VK_MEDIA_NEXT_TRACK, Native.VK_MEDIA_PREV_TRACK, Native.VK_MEDIA_STOP };
+    private bool _warnedKeysTaken;
+
+    /// <summary>
+    /// Claim the keys we handle. Media keys are only claimed while something is playing,
+    /// so with no media session they keep working in apps that listen for them directly.
+    /// </summary>
+    private void UpdateKeys()
+    {
+        bool allClaimed = true;
+        foreach (int vk in VolumeKeys)
+            allClaimed &= _keys.Set(vk, _settings.HandleVolumeKeys);
+        foreach (int vk in MediaKeys)
+            allClaimed &= _keys.Set(vk, _settings.HandleMediaKeys && _media.HasSession);
+
+        if (!allClaimed && !_warnedKeysTaken)
+        {
+            _warnedKeysTaken = true;
+            _tray.ShowBalloonTip(5000, "NowPlaying10",
+                "Another app is already using some volume or media keys, so Windows handles those keys instead.", ToolTipIcon.Warning);
+        }
+    }
+
+    private void OnKey(int vk)
     {
         switch (vk)
         {
-            case Native.VK_VOLUME_UP or Native.VK_VOLUME_DOWN or Native.VK_VOLUME_MUTE:
-                if (!_settings.HandleVolumeKeys) return false;
-                if (vk == Native.VK_VOLUME_MUTE) SystemVolume.ToggleMute();
-                else SystemVolume.Step(vk == Native.VK_VOLUME_UP ? _settings.VolumeStep : -_settings.VolumeStep);
-                ShowSoon();
-                return true;
-
-            case Native.VK_MEDIA_PLAY_PAUSE or Native.VK_MEDIA_NEXT_TRACK or Native.VK_MEDIA_PREV_TRACK or Native.VK_MEDIA_STOP:
-                // With no media session, let Windows handle the key (some apps listen for it directly).
-                if (!_settings.HandleMediaKeys || !_media.HasSession) return false;
-                switch (vk)
-                {
-                    case Native.VK_MEDIA_PLAY_PAUSE: _media.PlayPause(); break;
-                    case Native.VK_MEDIA_NEXT_TRACK: _media.Next(); break;
-                    case Native.VK_MEDIA_PREV_TRACK: _media.Previous(); break;
-                    case Native.VK_MEDIA_STOP: _media.Stop(); break;
-                }
-                ShowSoon();
-                return true;
+            case Native.VK_VOLUME_MUTE: SystemVolume.ToggleMute(); break;
+            case Native.VK_VOLUME_UP: SystemVolume.Step(_settings.VolumeStep); break;
+            case Native.VK_VOLUME_DOWN: SystemVolume.Step(-_settings.VolumeStep); break;
+            case Native.VK_MEDIA_PLAY_PAUSE: _media.PlayPause(); break;
+            case Native.VK_MEDIA_NEXT_TRACK: _media.Next(); break;
+            case Native.VK_MEDIA_PREV_TRACK: _media.Previous(); break;
+            case Native.VK_MEDIA_STOP: _media.Stop(); break;
+            default: return;
         }
-        return false;
+        _flyout.ShowFlyout();
     }
-
-    // Return from the hook first, paint afterwards: Windows unhooks callbacks that take too long.
-    private void ShowSoon() => _flyout.BeginInvoke(_flyout.ShowFlyout);
 
     private ContextMenuStrip BuildMenu()
     {
@@ -140,6 +145,7 @@ internal sealed class TrayContext : ApplicationContext
             set(!get());
             item.Checked = get();
             _settings.Save();
+            UpdateKeys();
         };
         return item;
     }
@@ -193,7 +199,7 @@ internal sealed class TrayContext : ApplicationContext
     {
         if (disposing)
         {
-            _hook?.Dispose();
+            _keys.Dispose();
             _tray.Visible = false;
             _tray.Dispose();
             _icon?.Dispose();
