@@ -48,6 +48,15 @@ jobs:
           ./tests/smoke/smoke.ps1 -Exe out/winforms/NowPlaying10.exe -Name winforms -Out shots
           Stop-Process $fp -Force
 
+      - name: Print screenshots (base64, for reading from the log)
+        if: always()
+        shell: pwsh
+        run: |
+          Get-ChildItem shots -Filter *.png | ForEach-Object {
+            "SHOT-BEGIN $($_.Name)"
+            [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName))
+            "SHOT-END"
+          }
       - uses: actions/upload-artifact@v4
         if: always()
         with:

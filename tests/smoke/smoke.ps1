@@ -17,7 +17,7 @@ public static class K {
 
 function Shot([string]$file) {
   $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-  $w = [Math]::Min(900, $b.Width); $h = [Math]::Min(400, $b.Height)
+  $w = [Math]::Min(760, $b.Width); $h = [Math]::Min(330, $b.Height)
   $bmp = New-Object System.Drawing.Bitmap $w, $h
   $g = [System.Drawing.Graphics]::FromImage($bmp)
   $g.CopyFromScreen($b.X, $b.Y, 0, 0, (New-Object System.Drawing.Size $w, $h))
