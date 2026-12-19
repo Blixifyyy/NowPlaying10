@@ -1,0 +1,59 @@
+name: winui
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/winui]
+
+jobs:
+  build-and-smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            rid: win-x64
+            platform: x64
+          - os: windows-11-arm
+            rid: win-arm64
+            platform: ARM64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Publish WinUI version
+        run: dotnet publish src/NowPlaying10.WinUI -c Release -r ${{ matrix.rid }} -p:Platform=${{ matrix.platform }} --self-contained false -p:DebugType=none -o out/winui
+      - name: Publish WinForms version
+        run: dotnet publish src/NowPlaying10 -c Release -r ${{ matrix.rid }} --self-contained false -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -o out/winforms
+      - name: Build fake media player
+        run: dotnet publish tests/FakePlayer -c Release -r ${{ matrix.rid }} --self-contained false -o out/fakeplayer
+
+      - name: Sizes
+        shell: pwsh
+        run: |
+          foreach ($d in 'winui','winforms') {
+            $s = (Get-ChildItem out/$d -Recurse -File | Measure-Object Length -Sum).Sum
+            "$d : $([Math]::Round($s/1MB,1)) MB in $((Get-ChildItem out/$d -Recurse -File).Count) files"
+          }
+
+      - name: Smoke test
+        shell: pwsh
+        run: |
+          $fp = Start-Process out/fakeplayer/FakePlayer.exe -PassThru
+          Start-Sleep 3
+          ./tests/smoke/smoke.ps1 -Exe out/winui/NowPlaying10.exe -Name winui -Out shots
+          ./tests/smoke/smoke.ps1 -Exe out/winforms/NowPlaying10.exe -Name winforms -Out shots
+          Stop-Process $fp -Force
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-${{ matrix.rid }}
+          path: shots
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NowPlaying10-WinUI-${{ matrix.rid }}
+          path: out/winui
