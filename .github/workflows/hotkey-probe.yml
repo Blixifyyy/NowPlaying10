@@ -1,0 +1,33 @@
+name: hotkey-probe
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/hotkey-probe]
+
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Start audio service
+        shell: pwsh
+        run: |
+          Set-Service Audiosrv -StartupType Automatic -ErrorAction SilentlyContinue
+          Start-Service Audiosrv -ErrorAction SilentlyContinue
+          Get-Service Audiosrv | Format-List Name,Status
+      - name: Build
+        run: dotnet build tests/HotkeyProbe -c Release -o probe
+      - name: Run
+        shell: pwsh
+        run: |
+          $p = Start-Process probe/HotkeyProbe.exe -WorkingDirectory probe -Wait -PassThru
+          Get-Content probe/probe-results.txt
+          exit $p.ExitCode
