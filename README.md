@@ -61,6 +61,25 @@ and volume step.
 Media keys are only claimed while an app has a media session; otherwise they pass through to Windows untouched. If you turn off
 "Handle volume keys", Windows handles them again and its own flyout comes back.
 
+## WinUI 3 version (experimental, `claude/winui` branch)
+
+`src/NowPlaying10.WinUI` is the same app with the flyout rebuilt in WinUI 3: desktop acrylic
+like Windows 10's, Fluent controls, and GPU composition animations (slides and fades in, fades
+out). The tray icon and hotkeys go through a small Win32 window, and the volume, settings and
+startup code is shared with the WinForms version.
+
+It costs more. Measured on GitHub's Windows runners:
+
+| | WinForms | WinUI 3 |
+| --- | --- | --- |
+| Download | 24 MB, 1 file | about 96 MB, 267 files (Windows App SDK included, no install needed) |
+| Private memory, idle | about 15 MB | about 30 MB |
+| CPU while idle | 0% | 0% |
+
+Building it needs Windows, because the XAML compiler only runs there. The `winui` workflow
+builds it for x64 and Arm64 and smoke-tests both versions against a fake media player
+(`tests/FakePlayer`), taking screenshots frame by frame.
+
 ## Build
 
 ```bash
