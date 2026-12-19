@@ -47,6 +47,7 @@ if ($p.HasExited) { "[$Name] FAIL: exited early with code $($p.ExitCode)" | Tee-
 $p.Refresh()
 "[$Name] idle: working set $([Math]::Round($p.WorkingSet64/1MB,1)) MB, private $([Math]::Round($p.PrivateMemorySize64/1MB,1)) MB" | Tee-Object $log -Append
 
+Burst "warmup" 1; Remove-Item (Join-Path $Out "warmup-*") # load GDI+ before timing anything
 [K]::Press(0xAF)                       # volume up
 Burst "$Name-in" 14
 Start-Sleep -Milliseconds 300; Shot "$Name-2-volume.png"
