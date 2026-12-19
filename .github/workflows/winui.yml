@@ -5,6 +5,9 @@ on:
   push:
     branches: [claude/winui]
 
+permissions:
+  contents: write
+
 jobs:
   build-and-smoke:
     strategy:
@@ -74,3 +77,16 @@ jobs:
         with:
           name: NowPlaying10-WinUI-${{ matrix.rid }}
           path: out/winui
+      - name: Attach build to the winui-preview pre-release
+        if: github.ref == 'refs/heads/claude/winui'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $zip = "NowPlaying10-WinUI-${{ matrix.rid }}.zip"
+          Compress-Archive -Path out/winui/* -DestinationPath $zip
+          gh release view winui-preview *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create winui-preview --prerelease --target claude/winui --title "WinUI preview" --notes "Experimental WinUI 3 build from the claude/winui branch. Unzip and run NowPlaying10.exe. Needs the .NET 8 Desktop Runtime."
+          }
+          gh release upload winui-preview $zip --clobber
