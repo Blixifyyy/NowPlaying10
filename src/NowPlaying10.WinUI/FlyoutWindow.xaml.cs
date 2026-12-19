@@ -78,6 +78,8 @@ public sealed partial class FlyoutWindow : Window
         SetWindowLong(_hwnd, GWL_EXSTYLE, ex | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST);
         int square = 1; // DWMWCP_DONOTROUND
         DwmSetWindowAttribute(_hwnd, 33 /*DWMWA_WINDOW_CORNER_PREFERENCE*/, ref square, sizeof(int));
+        int noBorder = unchecked((int)0xFFFFFFFE); // DWMWA_COLOR_NONE: no Windows 11 window outline
+        DwmSetWindowAttribute(_hwnd, 34 /*DWMWA_BORDER_COLOR*/, ref noBorder, sizeof(int));
 
         // Desktop acrylic, kept in its "active" look even though the window never activates.
         if (DesktopAcrylicController.IsSupported())

@@ -15,6 +15,18 @@ public static class K {
 "@
 [K]::SetProcessDPIAware() | Out-Null
 
+function Burst([string]$prefix, [int]$count) {
+  # Rapid captures of the flyout's corner, to see an animation frame by frame.
+  $sw = [Diagnostics.Stopwatch]::StartNew()
+  for ($i = 0; $i -lt $count; $i++) {
+    $bmp = New-Object System.Drawing.Bitmap 440, 190
+    $g = [System.Drawing.Graphics]::FromImage($bmp)
+    $g.CopyFromScreen(20, 20, 0, 0, (New-Object System.Drawing.Size 440, 190))
+    $bmp.Save((Join-Path $Out ("{0}-{1:D2}-{2:D4}ms.png" -f $prefix, $i, $sw.ElapsedMilliseconds)), [System.Drawing.Imaging.ImageFormat]::Png)
+    $g.Dispose(); $bmp.Dispose()
+  }
+}
+
 function Shot([string]$file) {
   $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
   $w = [Math]::Min(760, $b.Width); $h = [Math]::Min(330, $b.Height)
@@ -36,8 +48,8 @@ $p.Refresh()
 "[$Name] idle: working set $([Math]::Round($p.WorkingSet64/1MB,1)) MB, private $([Math]::Round($p.PrivateMemorySize64/1MB,1)) MB" | Tee-Object $log -Append
 
 [K]::Press(0xAF)                       # volume up
-Start-Sleep -Milliseconds 60;  Shot "$Name-1-volume-anim.png"
-Start-Sleep -Milliseconds 600; Shot "$Name-2-volume.png"
+Burst "$Name-in" 14
+Start-Sleep -Milliseconds 300; Shot "$Name-2-volume.png"
 $p.Refresh()
 "[$Name] shown: working set $([Math]::Round($p.WorkingSet64/1MB,1)) MB, private $([Math]::Round($p.PrivateMemorySize64/1MB,1)) MB" | Tee-Object $log -Append
 
@@ -46,7 +58,7 @@ Start-Sleep -Milliseconds 800; Shot "$Name-3-paused.png"
 [K]::Press(0xB0)                       # next track
 Start-Sleep -Milliseconds 800; Shot "$Name-4-next.png"
 
-Start-Sleep -Milliseconds 3800; Shot "$Name-5-hiding.png"
+Start-Sleep -Milliseconds 2050; Burst "$Name-out" 24
 Start-Sleep -Milliseconds 1500; Shot "$Name-6-hidden.png"
 $p.Refresh()
 "[$Name] after hide: working set $([Math]::Round($p.WorkingSet64/1MB,1)) MB, private $([Math]::Round($p.PrivateMemorySize64/1MB,1)) MB, CPU $([Math]::Round($p.TotalProcessorTime.TotalSeconds,2)) s" | Tee-Object $log -Append

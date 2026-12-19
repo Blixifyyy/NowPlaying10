@@ -39,9 +39,16 @@ jobs:
             "$d : $([Math]::Round($s/1MB,1)) MB in $((Get-ChildItem out/$d -Recurse -File).Count) files"
           }
 
+      - name: Largest WinUI files
+        shell: pwsh
+        run: Get-ChildItem out/winui -Recurse -File | Sort-Object Length -Descending | Select-Object -First 25 | ForEach-Object { "{0,8:N1} MB  {1}" -f ($_.Length/1MB), $_.Name }
+
       - name: Smoke test
         shell: pwsh
         run: |
+          # Fresh Windows 11 images can sit on the first-run privacy screen; close it.
+          Get-Process WWAHost, CloudExperienceHostBroker -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          Start-Sleep 2
           $fp = Start-Process out/fakeplayer/FakePlayer.exe -PassThru
           Start-Sleep 3
           ./tests/smoke/smoke.ps1 -Exe out/winui/NowPlaying10.exe -Name winui -Out shots
