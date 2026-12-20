@@ -46,9 +46,44 @@ internal static class SystemVolume
         With(v => v.GetMute(out bool m) >= 0 && v.SetMute(!m, ref _context) >= 0);
     }
 
+    /// <summary>
+    /// Process ids of the audio sessions on the default playback device. Sessions that
+    /// are playing right now come first.
+    /// </summary>
+    public static List<int> SessionProcessIds()
+    {
+        var active = new List<int>();
+        var idle = new List<int>();
+        WithInterface<IAudioSessionManager2>(mgr =>
+        {
+            if (mgr.GetSessionEnumerator(out var list) < 0 || list is null) return false;
+            try
+            {
+                list.GetCount(out int count);
+                for (int i = 0; i < count; i++)
+                {
+                    if (list.GetSession(i, out var session) < 0 || session is null) continue;
+                    try
+                    {
+                        if (session.GetProcessId(out uint pid) < 0 || pid == 0) continue;
+                        session.GetState(out int state);
+                        (state == 1 /*AudioSessionStateActive*/ ? active : idle).Add((int)pid);
+                    }
+                    finally { Marshal.ReleaseComObject(session); }
+                }
+            }
+            finally { Marshal.ReleaseComObject(list); }
+            return true;
+        });
+        active.AddRange(idle);
+        return active;
+    }
+
     // The default device can change at any time (headphones, HDMI...), so resolve it per call.
     // This costs well under a millisecond.
-    private static bool With(Func<IAudioEndpointVolume, bool> action)
+    private static bool With(Func<IAudioEndpointVolume, bool> action) => WithInterface(action);
+
+    private static bool WithInterface<T>(Func<T, bool> action) where T : class
     {
         IMMDevice? device = null;
         object? vol = null;
@@ -57,10 +92,10 @@ internal static class SystemVolume
             _enumerator ??= (IMMDeviceEnumerator)new MMDeviceEnumeratorComObject();
             if (_enumerator.GetDefaultAudioEndpoint(0 /*eRender*/, 1 /*eMultimedia*/, out device) < 0 || device is null)
                 return false;
-            Guid iid = typeof(IAudioEndpointVolume).GUID;
+            Guid iid = typeof(T).GUID;
             if (device.Activate(ref iid, 0x17 /*CLSCTX_ALL*/, IntPtr.Zero, out vol) < 0 || vol is null)
                 return false;
-            return action((IAudioEndpointVolume)vol);
+            return action((T)vol);
         }
         catch
         {
@@ -88,6 +123,40 @@ internal static class SystemVolume
     private interface IMMDevice
     {
         [PreserveSig] int Activate(ref Guid iid, int clsCtx, IntPtr activationParams, [MarshalAs(UnmanagedType.IUnknown)] out object iface);
+    }
+
+    [ComImport, Guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IAudioSessionManager2
+    {
+        [PreserveSig] int GetAudioSessionControl(IntPtr sessionGuid, int flags, out IntPtr control);
+        [PreserveSig] int GetSimpleAudioVolume(IntPtr sessionGuid, int flags, out IntPtr volume);
+        [PreserveSig] int GetSessionEnumerator(out IAudioSessionEnumerator sessions);
+    }
+
+    [ComImport, Guid("E2F5BB11-0570-40CA-ACDD-3AA01277DEE8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IAudioSessionEnumerator
+    {
+        [PreserveSig] int GetCount(out int count);
+        [PreserveSig] int GetSession(int index, out IAudioSessionControl2 session);
+    }
+
+    [ComImport, Guid("BFB7FF88-7239-4FC9-8FA2-07C950BE9C6D"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IAudioSessionControl2
+    {
+        // IAudioSessionControl
+        [PreserveSig] int GetState(out int state);
+        [PreserveSig] int GetDisplayName(out IntPtr name);
+        [PreserveSig] int SetDisplayName(IntPtr name, IntPtr context);
+        [PreserveSig] int GetIconPath(out IntPtr path);
+        [PreserveSig] int SetIconPath(IntPtr path, IntPtr context);
+        [PreserveSig] int GetGroupingParam(out Guid param);
+        [PreserveSig] int SetGroupingParam(IntPtr param, IntPtr context);
+        [PreserveSig] int RegisterAudioSessionNotification(IntPtr client);
+        [PreserveSig] int UnregisterAudioSessionNotification(IntPtr client);
+        // IAudioSessionControl2
+        [PreserveSig] int GetSessionIdentifier(out IntPtr id);
+        [PreserveSig] int GetSessionInstanceIdentifier(out IntPtr id);
+        [PreserveSig] int GetProcessId(out uint pid);
     }
 
     [ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]

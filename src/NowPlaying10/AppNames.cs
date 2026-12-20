@@ -35,15 +35,23 @@ internal static class AppNames
     }
 
     /// <summary>
-    /// The name of the app that owns WebView2, i.e. the parent of each WebView2 browser
-    /// process. Empty if no such app is found, or if several apps use WebView2 and there's
-    /// no telling which one is playing (better no label than a wrong one).
+    /// The name of the app that owns the WebView2 that's playing. First choice: follow the
+    /// WebView2 process that has an audio session (playing ones first) up to its owner.
+    /// Otherwise, if only one app is using WebView2 at all, that one. Otherwise empty:
+    /// better no label than a wrong one.
     /// </summary>
     public static string WebView2HostName()
     {
         try
         {
             var procs = Snapshot();
+
+            foreach (int pid in SystemVolume.SessionProcessIds())
+            {
+                int host = WebView2Owner(procs, pid);
+                if (host != 0) return NameOf(procs, host) ?? "";
+            }
+
             var hosts = new HashSet<int>();
             foreach (var (pid, (parent, exe)) in procs)
             {
@@ -57,20 +65,40 @@ internal static class AppNames
             // Several processes of one app (e.g. two windows) still count as one app.
             var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (int pid in hosts)
-            {
-                try
-                {
-                    using var p = Process.GetProcessById(pid);
-                    names.Add(Describe(p) ?? Path.GetFileNameWithoutExtension(procs[pid].Exe));
-                }
-                catch { /* exited */ }
-            }
+                if (NameOf(procs, pid) is { } n) names.Add(n);
             return names.Count == 1 ? names.First() : "";
         }
         catch
         {
             return "";
         }
+    }
+
+    /// <summary>
+    /// If <paramref name="pid"/> is a WebView2 process, the pid of the app that owns it
+    /// (the first ancestor that isn't WebView2); otherwise 0.
+    /// </summary>
+    private static int WebView2Owner(Dictionary<int, (int Parent, string Exe)> procs, int pid)
+    {
+        if (!procs.TryGetValue(pid, out var p) || !p.Exe.Equals(WebView2Exe, StringComparison.OrdinalIgnoreCase))
+            return 0;
+        for (int depth = 0; depth < 8; depth++)
+        {
+            if (!procs.TryGetValue(p.Parent, out var parent)) return 0; // owner already exited
+            if (!parent.Exe.Equals(WebView2Exe, StringComparison.OrdinalIgnoreCase)) return p.Parent;
+            p = parent;
+        }
+        return 0;
+    }
+
+    private static string? NameOf(Dictionary<int, (int Parent, string Exe)> procs, int pid)
+    {
+        try
+        {
+            using var p = Process.GetProcessById(pid);
+            return Describe(p) ?? Path.GetFileNameWithoutExtension(procs[pid].Exe);
+        }
+        catch { return null; } // exited
     }
 
     private static string ExeName(string aumid)
