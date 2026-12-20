@@ -3,8 +3,10 @@ name: build
 on:
   push:
     branches: [main]
-    tags: ['v*']
   pull_request:
+  # Publishing a release on GitHub (with a new v* tag) builds the app and attaches the zip.
+  release:
+    types: [published]
 
 permissions:
   contents: write
@@ -27,7 +29,7 @@ jobs:
           name: NowPlaying10-win-x64
           path: publish/NowPlaying10
       - name: Release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: github.event_name == 'release'
         uses: softprops/action-gh-release@v2
         with:
           files: publish/NowPlaying10-win-x64.zip
