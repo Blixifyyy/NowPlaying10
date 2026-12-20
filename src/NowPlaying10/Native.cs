@@ -41,8 +41,4 @@ internal static class Native
 
     [DllImport("dwmapi.dll")]
     public static extern int DwmGetColorizationColor(out uint color, [MarshalAs(UnmanagedType.Bool)] out bool opaque);
-
-    [DllImport("psapi.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    public static extern bool EmptyWorkingSet(IntPtr hProcess);
 }

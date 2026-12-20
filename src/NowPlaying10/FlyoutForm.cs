@@ -165,8 +165,6 @@ internal sealed class FlyoutForm : Form
         _fadeTimer.Stop();
         Hide();
         Opacity = 1;
-        using var self = System.Diagnostics.Process.GetCurrentProcess();
-        Native.EmptyWorkingSet(self.Handle); // hand memory back while idle
     }
 
     private void CancelFade()

@@ -22,7 +22,8 @@ previous / play-pause / next buttons. Windows 11's own flyout doesn't appear.
   Idle CPU is 0%.
 - **One owner-drawn window**, created once and reused, with no child controls and no
   WebView, WPF or XAML.
-- **Hands memory back** to the OS each time the flyout hides.
+- **About 15 MB of private memory**, and nothing packed or obfuscated: a plain .NET app in a
+  folder, so antivirus has nothing odd to object to.
 - **No installer, no service, no admin rights.** "Start with Windows" adds a per-user
   `Run` registry entry.
 - Settings live in a small JSON file: `%APPDATA%\NowPlaying10\settings.json`.
@@ -31,7 +32,8 @@ previous / play-pause / next buttons. Windows 11's own flyout doesn't appear.
 
 1. Install the [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0) if
    you don't already have it.
-2. Download `NowPlaying10.exe` from Releases (or the latest CI build artifact) and run it.
+2. Download `NowPlaying10-win-x64.zip` from Releases (or the latest CI build artifact), unzip
+   it anywhere, and run `NowPlaying10.exe` from the folder (keep the files together).
 3. Right-click the ♪ tray icon → **Start with Windows**.
 
 ## Usage
@@ -64,7 +66,7 @@ Media keys are only claimed while an app has a media session; otherwise they pas
 ## Build
 
 ```bash
-dotnet publish src/NowPlaying10 -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true
+dotnet publish src/NowPlaying10 -c Release -r win-x64 --self-contained false -o publish/NowPlaying10
 ```
 
 It builds on Windows, macOS or Linux (`EnableWindowsTargeting` is set), but it only runs on
@@ -72,7 +74,7 @@ Windows 10 2004 or later.
 
 ## Known limitations
 
-- The `.exe` is about 25 MB. Almost all of that is Microsoft's WinRT projection
+- The folder is about 25 MB. Almost all of that is Microsoft's WinRT projection
   (`Microsoft.Windows.SDK.NET.dll`), which is memory-mapped, so only the parts actually used
   get loaded. A trimmed custom projection could shrink it.
 - If another app has already claimed a volume or media key (some keyboard utilities do),

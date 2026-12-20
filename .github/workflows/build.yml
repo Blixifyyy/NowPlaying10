@@ -15,13 +15,16 @@ jobs:
         with:
           dotnet-version: '8.0.x'
       - name: Publish
-        run: dotnet publish src/NowPlaying10 -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -o publish
+        run: dotnet publish src/NowPlaying10 -c Release -r win-x64 --self-contained false -p:DebugType=none -o publish/NowPlaying10
+      - name: Zip
+        shell: pwsh
+        run: Compress-Archive -Path publish/NowPlaying10 -DestinationPath publish/NowPlaying10-win-x64.zip
       - uses: actions/upload-artifact@v4
         with:
           name: NowPlaying10-win-x64
-          path: publish/NowPlaying10.exe
+          path: publish/NowPlaying10
       - name: Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: publish/NowPlaying10.exe
+          files: publish/NowPlaying10-win-x64.zip
