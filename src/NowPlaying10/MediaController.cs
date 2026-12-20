@@ -27,7 +27,7 @@ internal sealed record MediaInfo(
 internal sealed class MediaController
 {
     private readonly SynchronizationContext _ui;
-    private readonly Dictionary<string, string> _appNames = new();
+    private readonly Dictionary<string, string> _appNames = new(StringComparer.OrdinalIgnoreCase);
     private WinManager? _manager;
     private WinSession? _session;
     private int _version;
@@ -191,41 +191,14 @@ internal sealed class MediaController
     private string ResolveAppName(string aumid)
     {
         if (string.IsNullOrEmpty(aumid)) return "";
+
+        // Media played inside an app's embedded browser is reported as WebView2 itself.
+        // The owning app can change between sessions, so look it up fresh every time.
+        if (AppNames.IsWebView2(aumid))
+            return AppNames.WebView2HostName();
+
         if (_appNames.TryGetValue(aumid, out var cached)) return cached;
-
-        string name = "";
-        try
-        {
-            // Packaged (Store) apps.
-            name = Windows.ApplicationModel.AppInfo.GetFromAppUserModelId(aumid)?.DisplayInfo?.DisplayName ?? "";
-        }
-        catch { }
-
-        if (string.IsNullOrWhiteSpace(name))
-        {
-            // Win32 apps report their exe name, e.g. "Spotify.exe" or "chrome.exe".
-            string exe = aumid;
-            int bang = exe.LastIndexOf('!');
-            if (bang >= 0) exe = exe[(bang + 1)..];
-            if (exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) exe = exe[..^4];
-
-            try
-            {
-                foreach (var p in Process.GetProcessesByName(exe))
-                {
-                    using (p)
-                    {
-                        var desc = p.MainModule?.FileVersionInfo.FileDescription;
-                        if (!string.IsNullOrWhiteSpace(desc)) { name = desc!; break; }
-                    }
-                }
-            }
-            catch { /* access denied etc. */ }
-
-            if (string.IsNullOrWhiteSpace(name))
-                name = exe.Length > 0 ? char.ToUpperInvariant(exe[0]) + exe[1..] : aumid;
-        }
-
+        string name = AppNames.Resolve(aumid);
         _appNames[aumid] = name;
         return name;
     }
