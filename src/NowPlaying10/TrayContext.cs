@@ -20,6 +20,12 @@ internal sealed class TrayContext : ApplicationContext
         _flyout = new FlyoutForm(_media, _settings);
         _ = _flyout.Handle; // create the window up front so the first show is instant
 
+        _media.TrackStarted += (_, _) =>
+        {
+            // With Spotify in front, the new song is already on screen.
+            if (_settings.ShowOnNewTrack && !IsSpotifyInFront()) _flyout.ShowFlyout(volume: false);
+        };
+
         _icon = CreateTrayIcon();
         _tray = new NotifyIcon
         {
@@ -146,6 +152,23 @@ internal sealed class TrayContext : ApplicationContext
         }
     }
 
+    /// <summary>True if the window the user is working in belongs to the Spotify app.</summary>
+    private static bool IsSpotifyInFront()
+    {
+        try
+        {
+            IntPtr window = Native.GetForegroundWindow();
+            if (window == IntPtr.Zero) return false;
+            Native.GetWindowThreadProcessId(window, out uint pid);
+            using var process = Process.GetProcessById((int)pid);
+            return process.ProcessName.Equals("Spotify", StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false; // the window went away in the meantime
+        }
+    }
+
     private static readonly int[] VolumeKeys = { Native.VK_VOLUME_UP, Native.VK_VOLUME_DOWN, Native.VK_VOLUME_MUTE };
     private static readonly int[] MediaKeys =
         { Native.VK_MEDIA_PLAY_PAUSE, Native.VK_MEDIA_NEXT_TRACK, Native.VK_MEDIA_PREV_TRACK, Native.VK_MEDIA_STOP };
@@ -195,6 +218,7 @@ internal sealed class TrayContext : ApplicationContext
 
         menu.Items.Add(Toggle("Handle volume keys", () => _settings.HandleVolumeKeys, v => _settings.HandleVolumeKeys = v));
         menu.Items.Add(Toggle("Handle media keys", () => _settings.HandleMediaKeys, v => _settings.HandleMediaKeys = v));
+        menu.Items.Add(Toggle("Show when a new song plays", () => _settings.ShowOnNewTrack, v => _settings.ShowOnNewTrack = v));
 
         var position = new ToolStripMenuItem("Position");
         foreach (var (label, value) in new[]

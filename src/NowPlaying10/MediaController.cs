@@ -31,11 +31,20 @@ internal sealed class MediaController
     private WinManager? _manager;
     private WinSession? _session;
     private int _version;
+    private bool _propertiesStale = true;
+    private bool _baselineTaken;
+    private (string Title, string Artist) _announced;
 
     public MediaInfo Info { get; private set; } = MediaInfo.Empty;
     public bool HasSession => _session is not null;
 
     public event EventHandler? Changed;
+
+    /// <summary>
+    /// A different track has started playing. Not raised for pausing and resuming the same
+    /// track, nor for whatever was already playing when the app started.
+    /// </summary>
+    public event EventHandler? TrackStarted;
 
     public MediaController(SynchronizationContext ui) => _ui = ui;
 
@@ -101,6 +110,9 @@ internal sealed class MediaController
     private async Task RefreshAsync(bool includeProperties)
     {
         int version = ++_version;
+        // Stays set until the properties have really been read: a play state change often
+        // arrives while they are loading and supersedes that refresh, so it has to take over.
+        _propertiesStale |= includeProperties;
         var session = _session;
         var old = Info;
 
@@ -120,7 +132,7 @@ internal sealed class MediaController
             Image? art = old.Art;
             string app = ResolveAppName(session.SourceAppUserModelId);
 
-            if (includeProperties || !old.HasSession)
+            if (_propertiesStale || !old.HasSession)
             {
                 var props = await session.TryGetMediaPropertiesAsync();
                 if (version != _version) return;
@@ -134,6 +146,7 @@ internal sealed class MediaController
                     art = await LoadImageAsync(thumb);
                     if (version != _version) { art?.Dispose(); return; }
                 }
+                _propertiesStale = false;
             }
 
             var info = new MediaInfo(
@@ -162,6 +175,14 @@ internal sealed class MediaController
 
         Info = info;
         Changed?.Invoke(this, EventArgs.Empty);
+
+        bool first = !_baselineTaken;
+        _baselineTaken = true;
+        if (!info.IsPlaying || string.IsNullOrEmpty(info.Title) || _announced == (info.Title, info.Artist))
+            return;
+        _announced = (info.Title, info.Artist);
+        if (!first)
+            TrackStarted?.Invoke(this, EventArgs.Empty);
     }
 
     private static async Task<Image?> LoadImageAsync(Windows.Storage.Streams.IRandomAccessStreamReference reference)
