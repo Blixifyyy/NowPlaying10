@@ -22,7 +22,8 @@ internal sealed class TrayContext : ApplicationContext
 
         _media.TrackStarted += (_, _) =>
         {
-            if (_settings.ShowOnNewTrack) _flyout.ShowFlyout(volume: false);
+            // With Spotify in front, the new song is already on screen.
+            if (_settings.ShowOnNewTrack && !IsSpotifyInFront()) _flyout.ShowFlyout(volume: false);
         };
 
         _icon = CreateTrayIcon();
@@ -148,6 +149,23 @@ internal sealed class TrayContext : ApplicationContext
             Notify($"The update couldn't be downloaded. {ex.Message}", ToolTipIcon.Warning);
             _updateBusy = false;
             RefreshUpdateItem();
+        }
+    }
+
+    /// <summary>True if the window the user is working in belongs to the Spotify app.</summary>
+    private static bool IsSpotifyInFront()
+    {
+        try
+        {
+            IntPtr window = Native.GetForegroundWindow();
+            if (window == IntPtr.Zero) return false;
+            Native.GetWindowThreadProcessId(window, out uint pid);
+            using var process = Process.GetProcessById((int)pid);
+            return process.ProcessName.Equals("Spotify", StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false; // the window went away in the meantime
         }
     }
 

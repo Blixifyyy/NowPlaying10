@@ -58,6 +58,7 @@ Either way the app keeps itself up to date (see [Updates](#updates)).
 | Left-click the tray icon | Shows the flyout |
 
 When a new song starts, the flyout shows it for a moment, also without the volume slider.
+It stays hidden if Spotify is the window you're using, since the song is already on screen.
 
 Tray menu options: turn volume or media key handling on and off, show the flyout when a new
 song plays, position (top left like Windows 10, top center, top right, bottom center), hide
