@@ -30,6 +30,7 @@ internal static class Program
         {
             string stage = args[1];
             _ = Task.Run(() => Updater.CleanUp(stage));
+            Startup.RefreshInstalledVersion(Updater.Display(Updater.Current));
         }
 
         ApplicationConfiguration.Initialize();

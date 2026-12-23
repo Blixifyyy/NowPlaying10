@@ -25,17 +25,26 @@ own flyout doesn't appear.
   WebView, WPF or XAML.
 - **About 15 MB of private memory**, and nothing packed or obfuscated: a plain .NET app in a
   folder, so antivirus has nothing odd to object to.
-- **No installer, no service, no admin rights.** "Start with Windows" adds a per-user
-  `Run` registry entry.
+- **No service, no admin rights.** The installer is optional and per-user, and
+  "Start with Windows" adds a per-user `Run` registry entry.
 - Settings live in a small JSON file: `%APPDATA%\NowPlaying10\settings.json`.
 
 ## Install
 
-1. Install the [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0) if
-   you don't already have it.
-2. Download `NowPlaying10-win-x64.zip` from Releases (or the latest CI build artifact), unzip
-   it anywhere, and run `NowPlaying10.exe` from the folder (keep the files together).
-3. Right-click the ♪ tray icon → **Start with Windows**.
+NowPlaying10 needs the [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)
+(x64).
+
+**Installer:** download `NowPlaying10-Setup.exe` from Releases and run it. It installs for
+your user only, into `%LOCALAPPDATA%\Programs\NowPlaying10`, with no admin prompt, and can add
+a Start menu shortcut and start the app with Windows. It tells you if the .NET runtime is
+missing. Uninstall it from Windows' **Installed apps**. `NowPlaying10-Setup.exe /S` installs
+silently.
+
+**Portable:** download `NowPlaying10-win-x64.zip` instead, unzip it anywhere, and run
+`NowPlaying10.exe` from the folder (keep the files together). Right-click the ♪ tray icon →
+**Start with Windows** if you want that.
+
+Either way the app keeps itself up to date (see [Updates](#updates)).
 
 ## Usage
 
