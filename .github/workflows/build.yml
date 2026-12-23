@@ -19,24 +19,47 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
-      - name: Publish
+      - name: Version
+        id: version
         shell: pwsh
         env:
           TAG: ${{ github.event.release.tag_name }}
         run: |
           # A release build takes its version from the tag (v1.2.3), which is what the app's updater compares against.
-          $version = @()
-          if ($env:TAG -match '^v(\d+\.\d+\.\d+)$') { $version = @("-p:Version=$($Matches[1])") }
-          dotnet publish src/NowPlaying10 -c Release -r win-x64 --self-contained false -p:DebugType=none -o publish/NowPlaying10 @version
+          # Any other build uses the version in the project file.
+          if ($env:TAG -match '^v(\d+\.\d+\.\d+)$') { $version = $Matches[1] }
+          else { $version = "$(([xml](Get-Content src/NowPlaying10/NowPlaying10.csproj)).Project.PropertyGroup.Version)".Trim() }
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Unexpected version '$version'" }
+          "version=$version" >> $env:GITHUB_OUTPUT
+      - name: Publish
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: dotnet publish src/NowPlaying10 -c Release -r win-x64 --self-contained false -p:DebugType=none -o publish/NowPlaying10 "-p:Version=$env:VERSION"
       - name: Zip
         shell: pwsh
         run: Compress-Archive -Path publish/NowPlaying10 -DestinationPath publish/NowPlaying10-win-x64.zip
+      - name: Installer
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $makensis = Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe'
+          if (-not (Test-Path $makensis)) { choco install nsis -y --no-progress }
+          & $makensis "/DVERSION=$env:VERSION" "/DSOURCE=$PWD\publish\NowPlaying10" "/DOUTFILE=$PWD\publish\NowPlaying10-Setup.exe" installer\NowPlaying10.nsi
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:
           name: NowPlaying10-win-x64
           path: publish/NowPlaying10
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NowPlaying10-Setup
+          path: publish/NowPlaying10-Setup.exe
       - name: Release
         if: github.event_name == 'release'
         uses: softprops/action-gh-release@v2
         with:
-          files: publish/NowPlaying10-win-x64.zip
+          files: |
+            publish/NowPlaying10-win-x64.zip
+            publish/NowPlaying10-Setup.exe
