@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Drawing.Text;
 using Microsoft.Win32;
 
@@ -13,16 +14,11 @@ internal sealed class TrayContext : ApplicationContext
     private readonly HotKeys _keys;
     private Icon? _icon;
 
-    public TrayContext()
+    public TrayContext(bool justUpdated = false)
     {
         _media = new MediaController(SynchronizationContext.Current!);
         _flyout = new FlyoutForm(_media, _settings);
         _ = _flyout.Handle; // create the window up front so the first show is instant
-
-        _media.TrackChanged += (_, _) =>
-        {
-            if (_settings.ShowOnTrackChange) _flyout.ShowFlyout();
-        };
 
         _icon = CreateTrayIcon();
         _tray = new NotifyIcon
@@ -42,6 +38,112 @@ internal sealed class TrayContext : ApplicationContext
         UpdateKeys();
 
         _ = _media.InitializeAsync();
+
+        _tray.BalloonTipClicked += (_, _) =>
+        {
+            if (_balloonOffersUpdate) _ = InstallUpdateAsync();
+        };
+        _updateTimer.Tick += (_, _) => _ = CheckForUpdatesAsync(manual: false);
+        _updateTimer.Start();
+        if (justUpdated)
+            Notify($"Updated to version {Updater.Display(Updater.Current)}.", ToolTipIcon.Info);
+        else
+            _ = CheckForUpdatesAsync(manual: false, delayMs: 15000);
+    }
+
+    // ---- updates -----------------------------------------------------------
+
+    // One automatic check a day while running, plus one shortly after starting.
+    private readonly System.Windows.Forms.Timer _updateTimer = new() { Interval = 24 * 60 * 60 * 1000 };
+    private ToolStripMenuItem? _updateItem;
+    private UpdateInfo? _update;
+    private Version? _announced;
+    private bool _updateBusy;
+    private bool _balloonOffersUpdate;
+
+    private void Notify(string text, ToolTipIcon icon, bool offersUpdate = false)
+    {
+        _balloonOffersUpdate = offersUpdate;
+        _tray.ShowBalloonTip(5000, "NowPlaying10", text, icon);
+    }
+
+    private void RefreshUpdateItem()
+    {
+        if (_updateItem is null) return;
+        _updateItem.Enabled = !_updateBusy;
+        _updateItem.Text = _updateBusy ? "Working…"
+            : _update is { } u ? $"Install version {Updater.Display(u.Version)}"
+            : "Check for updates";
+    }
+
+    private void OnUpdateItemClick()
+    {
+        if (_update is null) _ = CheckForUpdatesAsync(manual: true);
+        else _ = InstallUpdateAsync();
+    }
+
+    /// <summary>Automatic checks stay silent unless they find something new; manual ones always answer.</summary>
+    private async Task CheckForUpdatesAsync(bool manual, int delayMs = 0)
+    {
+        if (delayMs > 0) await Task.Delay(delayMs);
+        if (_updateBusy || (!manual && !_settings.CheckForUpdates)) return;
+
+        _updateBusy = true;
+        RefreshUpdateItem();
+        try
+        {
+            _update = await Updater.CheckAsync();
+            if (_update is { } u)
+            {
+                if (manual || _announced != u.Version)
+                    Notify($"Version {Updater.Display(u.Version)} is available. Click here, or use the tray menu, to install it.",
+                        ToolTipIcon.Info, offersUpdate: true);
+                _announced = u.Version;
+            }
+            else if (manual)
+            {
+                Notify($"You have the latest version ({Updater.Display(Updater.Current)}).", ToolTipIcon.Info);
+            }
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"Update check failed: {ex.Message}");
+            if (manual) Notify("Couldn't check for updates. Check your internet connection and try again.", ToolTipIcon.Warning);
+        }
+        finally
+        {
+            _updateBusy = false;
+            RefreshUpdateItem();
+        }
+    }
+
+    private async Task InstallUpdateAsync()
+    {
+        if (_updateBusy || _update is not { } update) return;
+
+        if (!Updater.CanWriteAppFolder())
+        {
+            // Installed somewhere that needs admin rights: hand over to the browser instead.
+            Notify("NowPlaying10 can't write to its own folder, so the download page has been opened instead.", ToolTipIcon.Warning);
+            try { Process.Start(new ProcessStartInfo(Updater.ReleasesPage) { UseShellExecute = true })?.Dispose(); } catch { }
+            return;
+        }
+
+        _updateBusy = true;
+        RefreshUpdateItem();
+        try
+        {
+            string stage = await Updater.DownloadAsync(update);
+            Updater.StartApply(stage);
+            ExitThread(); // the downloaded copy takes over once this process is gone
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"Update failed: {ex}");
+            Notify($"The update couldn't be downloaded. {ex.Message}", ToolTipIcon.Warning);
+            _updateBusy = false;
+            RefreshUpdateItem();
+        }
     }
 
     private static readonly int[] VolumeKeys = { Native.VK_VOLUME_UP, Native.VK_VOLUME_DOWN, Native.VK_VOLUME_MUTE };
@@ -64,8 +166,7 @@ internal sealed class TrayContext : ApplicationContext
         if (!allClaimed && !_warnedKeysTaken)
         {
             _warnedKeysTaken = true;
-            _tray.ShowBalloonTip(5000, "NowPlaying10",
-                "Another app is already using some volume or media keys, so Windows handles those keys instead.", ToolTipIcon.Warning);
+            Notify("Another app is already using some volume or media keys, so Windows handles those keys instead.", ToolTipIcon.Warning);
         }
     }
 
@@ -82,7 +183,8 @@ internal sealed class TrayContext : ApplicationContext
             case Native.VK_MEDIA_STOP: _media.Stop(); break;
             default: return;
         }
-        _flyout.ShowFlyout();
+        // Media keys show just Now Playing; the volume slider comes with the volume keys.
+        _flyout.ShowFlyout(volume: Array.IndexOf(VolumeKeys, vk) >= 0);
     }
 
     private ContextMenuStrip BuildMenu()
@@ -93,7 +195,6 @@ internal sealed class TrayContext : ApplicationContext
 
         menu.Items.Add(Toggle("Handle volume keys", () => _settings.HandleVolumeKeys, v => _settings.HandleVolumeKeys = v));
         menu.Items.Add(Toggle("Handle media keys", () => _settings.HandleMediaKeys, v => _settings.HandleMediaKeys = v));
-        menu.Items.Add(Toggle("Show when the track changes", () => _settings.ShowOnTrackChange, v => _settings.ShowOnTrackChange = v));
 
         var position = new ToolStripMenuItem("Position");
         foreach (var (label, value) in new[]
@@ -125,6 +226,12 @@ internal sealed class TrayContext : ApplicationContext
             catch { startup.Checked = Startup.IsEnabled; }
         };
         menu.Items.Add(startup);
+
+        menu.Items.Add(new ToolStripSeparator());
+        _updateItem = new ToolStripMenuItem("Check for updates");
+        _updateItem.Click += (_, _) => OnUpdateItemClick();
+        menu.Items.Add(_updateItem);
+        menu.Items.Add(Toggle("Check for updates automatically", () => _settings.CheckForUpdates, v => _settings.CheckForUpdates = v));
 
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Exit", null, (_, _) => ExitThread());
@@ -200,6 +307,7 @@ internal sealed class TrayContext : ApplicationContext
         if (disposing)
         {
             _keys.Dispose();
+            _updateTimer.Dispose();
             _tray.Visible = false;
             _tray.Dispose();
             _icon?.Dispose();

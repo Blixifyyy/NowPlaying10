@@ -10,7 +10,7 @@ internal sealed class Settings
 {
     public bool HandleVolumeKeys { get; set; } = true;
     public bool HandleMediaKeys { get; set; } = true;
-    public bool ShowOnTrackChange { get; set; } = false;
+    public bool CheckForUpdates { get; set; } = true;
     public int VolumeStep { get; set; } = 2;
     public int HideAfterMs { get; set; } = 3000;
     public FlyoutPosition Position { get; set; } = FlyoutPosition.TopLeft;
