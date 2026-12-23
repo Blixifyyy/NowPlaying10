@@ -20,6 +20,11 @@ internal sealed class TrayContext : ApplicationContext
         _flyout = new FlyoutForm(_media, _settings);
         _ = _flyout.Handle; // create the window up front so the first show is instant
 
+        _media.TrackStarted += (_, _) =>
+        {
+            if (_settings.ShowOnNewTrack) _flyout.ShowFlyout(volume: false);
+        };
+
         _icon = CreateTrayIcon();
         _tray = new NotifyIcon
         {
@@ -195,6 +200,7 @@ internal sealed class TrayContext : ApplicationContext
 
         menu.Items.Add(Toggle("Handle volume keys", () => _settings.HandleVolumeKeys, v => _settings.HandleVolumeKeys = v));
         menu.Items.Add(Toggle("Handle media keys", () => _settings.HandleMediaKeys, v => _settings.HandleMediaKeys = v));
+        menu.Items.Add(Toggle("Show when a new song plays", () => _settings.ShowOnNewTrack, v => _settings.ShowOnNewTrack = v));
 
         var position = new ToolStripMenuItem("Position");
         foreach (var (label, value) in new[]
