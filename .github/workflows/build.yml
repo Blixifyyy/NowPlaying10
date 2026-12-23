@@ -20,7 +20,14 @@ jobs:
         with:
           dotnet-version: '8.0.x'
       - name: Publish
-        run: dotnet publish src/NowPlaying10 -c Release -r win-x64 --self-contained false -p:DebugType=none -o publish/NowPlaying10
+        shell: pwsh
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          # A release build takes its version from the tag (v1.2.3), which is what the app's updater compares against.
+          $version = @()
+          if ($env:TAG -match '^v(\d+\.\d+\.\d+)$') { $version = @("-p:Version=$($Matches[1])") }
+          dotnet publish src/NowPlaying10 -c Release -r win-x64 --self-contained false -p:DebugType=none -o publish/NowPlaying10 @version
       - name: Zip
         shell: pwsh
         run: Compress-Archive -Path publish/NowPlaying10 -DestinationPath publish/NowPlaying10-win-x64.zip
