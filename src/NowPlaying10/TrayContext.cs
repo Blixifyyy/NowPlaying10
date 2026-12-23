@@ -19,11 +19,6 @@ internal sealed class TrayContext : ApplicationContext
         _flyout = new FlyoutForm(_media, _settings);
         _ = _flyout.Handle; // create the window up front so the first show is instant
 
-        _media.TrackChanged += (_, _) =>
-        {
-            if (_settings.ShowOnTrackChange) _flyout.ShowFlyout();
-        };
-
         _icon = CreateTrayIcon();
         _tray = new NotifyIcon
         {
@@ -82,7 +77,8 @@ internal sealed class TrayContext : ApplicationContext
             case Native.VK_MEDIA_STOP: _media.Stop(); break;
             default: return;
         }
-        _flyout.ShowFlyout();
+        // Media keys show just Now Playing; the volume slider comes with the volume keys.
+        _flyout.ShowFlyout(volume: Array.IndexOf(VolumeKeys, vk) >= 0);
     }
 
     private ContextMenuStrip BuildMenu()
@@ -93,7 +89,6 @@ internal sealed class TrayContext : ApplicationContext
 
         menu.Items.Add(Toggle("Handle volume keys", () => _settings.HandleVolumeKeys, v => _settings.HandleVolumeKeys = v));
         menu.Items.Add(Toggle("Handle media keys", () => _settings.HandleMediaKeys, v => _settings.HandleMediaKeys = v));
-        menu.Items.Add(Toggle("Show when the track changes", () => _settings.ShowOnTrackChange, v => _settings.ShowOnTrackChange = v));
 
         var position = new ToolStripMenuItem("Position");
         foreach (var (label, value) in new[]

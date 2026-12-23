@@ -36,7 +36,6 @@ internal sealed class MediaController
     public bool HasSession => _session is not null;
 
     public event EventHandler? Changed;
-    public event EventHandler? TrackChanged;
 
     public MediaController(SynchronizationContext ui) => _ui = ui;
 
@@ -163,11 +162,6 @@ internal sealed class MediaController
 
         Info = info;
         Changed?.Invoke(this, EventArgs.Empty);
-
-        bool newTrack = info.HasSession && !string.IsNullOrEmpty(info.Title) &&
-                        (info.Title != old.Title || info.Artist != old.Artist);
-        if (newTrack)
-            TrackChanged?.Invoke(this, EventArgs.Empty);
     }
 
     private static async Task<Image?> LoadImageAsync(Windows.Storage.Streams.IRandomAccessStreamReference reference)
