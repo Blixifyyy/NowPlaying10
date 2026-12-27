@@ -39,6 +39,8 @@ internal sealed class TrayContext : ApplicationContext
             if (e.Button == MouseButtons.Left) _flyout.ShowFlyout();
         };
 
+        SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
+
         _keys = new HotKeys(OnKey);
         _media.Changed += (_, _) => UpdateKeys();
         UpdateKeys();
@@ -55,6 +57,16 @@ internal sealed class TrayContext : ApplicationContext
             Notify($"Updated to version {Updater.Display(Updater.Current)}.", ToolTipIcon.Info);
         else
             _ = CheckForUpdatesAsync(manual: false, delayMs: 15000);
+    }
+
+    /// <summary>Redraws the tray icon when Windows switches between light and dark.</summary>
+    private void OnUserPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
+    {
+        if (e.Category != UserPreferenceCategory.General) return;
+        var old = _icon;
+        _icon = CreateTrayIcon();
+        _tray.Icon = _icon;
+        old?.Dispose();
     }
 
     // ---- updates -----------------------------------------------------------
@@ -330,6 +342,7 @@ internal sealed class TrayContext : ApplicationContext
     {
         if (disposing)
         {
+            SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
             _keys.Dispose();
             _updateTimer.Dispose();
             _tray.Visible = false;

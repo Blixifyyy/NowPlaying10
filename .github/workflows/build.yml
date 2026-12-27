@@ -28,6 +28,7 @@ jobs:
           # A release build takes its version from the tag (v1.2.3), which is what the app's updater compares against.
           # Any other build uses the version in the project file.
           if ($env:TAG -match '^v(\d+\.\d+\.\d+)$') { $version = $Matches[1] }
+          elseif ($env:TAG) { throw "Release tag '$env:TAG' must look like v1.2.3, or the app's updater ignores the release." }
           else { $version = "$(([xml](Get-Content src/NowPlaying10/NowPlaying10.csproj)).Project.PropertyGroup.Version)".Trim() }
           if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Unexpected version '$version'" }
           "version=$version" >> $env:GITHUB_OUTPUT

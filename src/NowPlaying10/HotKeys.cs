@@ -10,6 +10,7 @@ namespace NowPlaying10;
 internal sealed class HotKeys : NativeWindow, IDisposable
 {
     private const int WM_HOTKEY = 0x0312;
+    private const uint MOD_NOREPEAT = 0x4000;
     private readonly Action<int> _onKey;
     private readonly HashSet<int> _claimed = new();
 
@@ -25,7 +26,9 @@ internal sealed class HotKeys : NativeWindow, IDisposable
         if (claim)
         {
             if (_claimed.Contains(vk)) return true;
-            if (!RegisterHotKey(Handle, vk, 0, (uint)vk)) return false; // id = vk
+            // Holding a volume key keeps stepping; holding any other key acts once.
+            uint modifiers = vk is Native.VK_VOLUME_UP or Native.VK_VOLUME_DOWN ? 0 : MOD_NOREPEAT;
+            if (!RegisterHotKey(Handle, vk, modifiers, (uint)vk)) return false; // id = vk
             _claimed.Add(vk);
         }
         else if (_claimed.Remove(vk))
