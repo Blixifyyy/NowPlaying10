@@ -23,12 +23,19 @@ internal static class SystemVolume
         {
             if (v.GetMasterVolumeLevelScalar(out float cur) < 0) return false;
             int step = Math.Max(1, Math.Abs(stepPercent));
-            double target = Math.Round((cur * 100 + stepPercent) / step, MidpointRounding.AwayFromZero) * step;
-            target = Math.Clamp(target, 0, 100);
-            v.SetMasterVolumeLevelScalar((float)(target / 100.0), ref _context);
+            int percent = (int)Math.Round(cur * 100, MidpointRounding.AwayFromZero);
+            int target = NextStep(percent, step, up: stepPercent > 0);
+            v.SetMasterVolumeLevelScalar(target / 100f, ref _context);
             v.SetMute(false, ref _context); // volume keys unmute, same as Windows
             return true;
         });
+    }
+
+    /// <summary>The next multiple of <paramref name="step"/> above or below <paramref name="percent"/>, within 0 to 100.</summary>
+    public static int NextStep(int percent, int step, bool up)
+    {
+        int target = up ? (percent / step + 1) * step : (percent + step - 1) / step * step - step;
+        return Math.Clamp(target, 0, 100);
     }
 
     public static void Set(float level)

@@ -60,6 +60,7 @@ internal sealed class FlyoutForm : Form
     private float _volume;
     private bool _muted;
     private bool _dragging;
+    private int _wheel; // scroll distance not yet turned into a volume step
     private Hit _hover = Hit.None, _pressed = Hit.None;
 
     /// <summary>Whether this showing of the flyout was asked to include the volume slider.</summary>
@@ -601,8 +602,25 @@ internal sealed class FlyoutForm : Form
     protected override void OnMouseWheel(MouseEventArgs e)
     {
         base.OnMouseWheel(e);
-        SystemVolume.Step(e.Delta > 0 ? _settings.VolumeStep : -_settings.VolumeStep);
+        // A mouse notch is 120; touchpads send many much smaller amounts.
+        _wheel += e.Delta;
+        int notches = _wheel / SystemInformation.MouseWheelScrollDelta;
+        _wheel -= notches * SystemInformation.MouseWheelScrollDelta;
+        for (int i = 0; i < Math.Abs(notches); i++)
+            SystemVolume.Step(Math.Sign(notches) * _settings.VolumeStep);
         ShowFlyout(); // brings the slider in if only Now Playing was showing
+    }
+
+    protected override void OnMouseCaptureChanged(EventArgs e)
+    {
+        base.OnMouseCaptureChanged(e);
+        // The mouse can be taken away mid-drag (lock screen, admin prompt) with no button-up.
+        if (_dragging && !Capture)
+        {
+            _dragging = false;
+            _pressed = Hit.None;
+            Invalidate();
+        }
     }
 
     private void SetVolumeFromY(int y)
